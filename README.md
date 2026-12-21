@@ -6,6 +6,18 @@ An apprentice descends into a fractured observatory with a gauntlet that can alt
 
 ![The Intake Hall](evidence/intake.png)
 
+## Storm Gardens and material physics
+
+Choose **Storm Gardens** at the title for a standalone greenhouse challenge. It starts fresh, unlocks all terms and leaves your campaign checkpoint alone. The Field Guide has a Physics page. Log tracks reactions during the challenge and in Sandbox.
+
+![The lightning rod in Storm Gardens](evidence/lightning.png)
+
+* Connect the open ring in the copper track. Hold the gold plate to feed it water, cast Water at the ring, or aim a Focus Force bolt north from directly below the silver crate. Spark the purple rod or wait for the six-second lightning cycle. The eastern wire is shielded against direct spells.
+* Try another conductor. A wet creature in the gap can carry charge between the contacts. The player can also complete a circuit and suffer the shock. Iron conducts dry and becomes magnetic for a short time, attracting nearby iron crates and Copper Wardens.
+* Clear the guardians and leave through the eastern arch. Cross the river on ice or explore the south bank for a steam-powered shortcut.
+* In **New game**, start with slot 4. Cast Heat into the little blue pocket marked by three gold strokes above and right of the apprentice. Confined steam breaks the adjoining cracked stone to reveal a memory.
+* In **Sandbox**, fire a Focus Force bolt east into the silver crate beside the cracked wall. Try pushing wood across deep water, carrying fire to oil or knocking a second crate forward. An iron crate has mass 2.3 compared with 1.6 for wood. Wood floats, burns and can be doused.
+
 ## Start playing
 
 Open **Help** from the title or pause menu for the illustrated Field Guide. Tap a topic or use Left and Right. Back or Esc returns to the same menu. The game stays paused while you read.
@@ -51,6 +63,7 @@ For browser evidence, install Playwright as a development tool, then use its Fir
 npm install --no-save --package-lock=false playwright@1.62.1
 npx playwright install firefox
 node tests/browser.cjs
+node tests/gardens.cjs
 ```
 
 The browser suite accepts --desktop or --mobile and writes screenshots under evidence. See [verification and limitations](TESTING.md) for the measured results and reproduction details.

@@ -42,7 +42,7 @@ export function spell([e, f, m]) {
 }
 const block = { solid: true, kind: 'wall', water: 0, ice: 0, temp: 0, charge: 0, steam: 0 };
 export const wet = (c) => c.water >= 0.18 && !c.ice;
-export const conducts = (c) => !c.solid && (c.metal || wet(c));
+export const conducts = (c) => !c.solid && (c.metal || c.contact || wet(c));
 export const blocked = (c) => c.solid || (c.deep && !c.ice);
 export class Field {
   constructor(w, h, emit = () => {}) {
@@ -107,7 +107,7 @@ export class Field {
       }
     }
     if (e === 1 || e === 3) c.temp = clamp(c.temp + (e === 1 ? -66 : 84) * p, -120, 160);
-    if (e === 2 && conducts(c) && this.pending.length < 320)
+    if (e === 2 && !c.buried && conducts(c) && this.pending.length < 320)
       this.pending.push({ c, q: Math.min(18, 12 * p), seen: new Set() });
     this.phase(c);
   }
@@ -148,6 +148,15 @@ export class Field {
     c.water -= q;
     n.water += q;
   }
+  // Integrity is shared by high-speed collisions and confined steam.
+  strike(c, energy) {
+    if (!c.integrity || energy < 6) return;
+    c.integrity = Math.max(0, c.integrity - energy);
+    if (!c.integrity) {
+      c.solid = false;
+      this.emit('Breach', c, 4);
+    } else this.emit('Cracked', c, 4);
+  }
   step() {
     this.tick++;
     const { flow, vapor, cells, edges } = this;
@@ -156,7 +165,7 @@ export class Field {
     for (const c of cells) {
       if (c.source) this.add(c, Math.min(0.35, 1.8 - c.water - c.ice));
       if (c.vent && this.tick % 45 === 0) this.apply(c, 3, 1);
-      if (c.ice && !c.metal) c.charge = 0;
+      if (c.ice && !c.metal && !c.contact) c.charge = 0;
       if (c.charge > 0) c.charge = Math.max(0, c.charge - 1.6);
       if (!c.water && !c.steam && !c.fire) continue;
       for (const n of edges[c.i]) {
@@ -194,18 +203,32 @@ export class Field {
         this.phase(c);
       }
     }
+    // Vapour vents freely unless at least three sides are closed.
+    for (const c of cells) {
+      if (c.steam < 0.4) continue;
+      const sides = edges[c.i].filter((n) => n.solid || n.ice);
+      if (sides.length < 3) continue;
+      const weak = sides.find((n) => n.integrity);
+      if (weak) {
+        this.strike(weak, c.steam * 18);
+        c.steam *= 0.35;
+      }
+    }
     // One edge per tick. Each pulse has a finite frontier and a shared visit budget.
     const next = [];
     for (const { c, q, seen } of this.pending.slice(0, 320)) {
       if (q < 1 || !conducts(c) || seen.has(c) || seen.size >= 96) continue;
       seen.add(c);
+      if (c.contact && !c.metal && !wet(c) && !c.charge)
+        this.emit(c.contact === 'iron' ? 'Iron bridge' : 'Living bridge', c, 2);
       c.charge = Math.max(c.charge, q);
       if (c.receiver && q >= 2 && !c.power) {
         c.power = true;
         this.emit('Powered', c, 2);
       }
       for (const n of edges[c.i])
-        if (conducts(n) && !seen.has(n) && next.length < 320) next.push({ c: n, q: q - 1, seen });
+        if ((!n.buried || c.x < n.x) && conducts(n) && !seen.has(n) && next.length < 320)
+          next.push({ c: n, q: q - 1, seen });
     }
     this.pending = next;
   }

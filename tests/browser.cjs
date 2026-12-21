@@ -234,7 +234,7 @@ async function mobile() {
     await p.setContent(fs.readFileSync(file, 'utf8'));
     assert.match(await p.innerText('#warning'), /session only/);
     await p.tap('[data-act=help]');
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       await p.tap('[data-act=page' + i + ']');
       const overflow = await p.evaluate(() => $('.entries').scrollHeight - $('.entries').clientHeight);
       console.log('page', i, 'overflow', overflow);

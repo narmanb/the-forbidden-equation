@@ -26,6 +26,7 @@ const palettes = [
   ['#31304c', '#444263', '#68658a', '#201f36', '#b998ff'],
   ['#212d45', '#323e5c', '#515d79', '#151d36', '#ff649d'],
   ['#23374a', '#32485b', '#456275', '#142637', '#51e3ff'],
+  ['#15353b', '#24504d', '#457263', '#0c2933', '#92ffbd'],
 ];
 function slab(c, x, y, w, h, p, rnd) {
   const [low, mid, hi, edge] = p;
@@ -276,6 +277,53 @@ function scenery(game) {
       for (let j = 0; j < 12; j++)
         rect(c, b.x * 24 - 12, b.y * 24 + 12 + j, 24, 1, 'rgba(5,10,25,' + (0.38 - j * 0.03) + ')');
     }
+  if (game.garden) {
+    // Glass roof shadows, overgrown ribs, flowering vines.
+    for (let x = -a.height; x < a.width; x += 96) {
+      for (const d of [0, 3, 48]) line(c, x + d, 0, x + a.height + d, a.height, '#82f1cb20');
+      line(c, x, 0, x - a.height, a.height, '#b0ffdb17');
+    }
+    for (const b of g.cells) {
+      const x = b.x * 24,
+        y = b.y * 24;
+      if (b.bloom || b.kind === 'pillar' || (b.kind === 'wall' && !b.gate && rnd() < 0.6)) {
+        for (let k = -1; k <= 1; k++) {
+          let xx = x + k * 8,
+            yy = y - 6 + rnd() * 7;
+          for (let j = 0; j < 13; j++) {
+            const angle = j * 2.4,
+              dx = 10 * Math.cos(angle),
+              dy = 8 * Math.sin(angle);
+            poly(
+              c,
+              [
+                [xx, yy],
+                [xx + dx * 0.6 - dy * 0.25, yy + dy * 0.6 + dx * 0.25],
+                [xx + dx, yy + dy],
+                [xx + dx * 0.6 + dy * 0.25, yy + dy * 0.6 - dx * 0.25],
+              ],
+              ['#092d36', '#106046', '#3b9662'][j % 3],
+            );
+            line(c, xx, yy, xx + dx, yy + dy, j % 3 ? '#196044' : '#75b969');
+          }
+          if (k !== 0) {
+            const col = rnd() < 0.6 ? '#ff7891' : '#ffe49b';
+            for (let j = 0; j < 5; j++)
+              disk(c, xx + Math.cos(j * 1.257) * 3, yy + Math.sin(j * 1.257) * 3, 2, 2, col);
+            disk(c, xx, yy, 2, 2, '#b44846');
+            rect(c, xx, yy - 1, 2, 2, lemon);
+          }
+        }
+        if (b.kind === 'pillar')
+          for (let j = 0; j < 4; j++) {
+            const xx = x - 10 + j * 6,
+              h = rnd() * 20 + 12;
+            line(c, xx, y, xx, y + h, '#74b768');
+            for (let i = 2; i < h; i += 3) rect(c, xx + (i % 2 ? -3 : 0), y + i, 4, 2, '#42af76');
+          }
+      }
+    }
+  }
   const shade = c.createLinearGradient(0, 0, 0, a.height);
   for (let [offset, col] of [
     [0, '#04091bec'],
@@ -343,6 +391,58 @@ function surface(c, b, g, t) {
           rect(c, left - side * 4, y - 12 + ((t / 5 + i * 6) % 24), 2, 2, '#b7e7dd');
       }
   }
+  if (b.kind === 'fracture') {
+    if (b.solid) {
+      slab(c, x - 12, y - 16, 24, 27, palettes[0], random(b.i));
+      for (const [u, v, U, V] of [
+        [-3, -15, 3, -9],
+        [3, -9, -3, -4],
+        [-3, -4, 3, -1],
+        [3, -1, -1, 10],
+        [-3, -4, -10, 1],
+        [3, -1, 10, -4],
+      ]) {
+        line(c, x + u - 1, y + v, x + U - 1, y + V, ink);
+        line(c, x + u, y + v, x + U, y + V, lemon);
+      }
+      shine(c, x, y, 13, gold, b.integrity < 26 ? 0.7 : 0.22);
+    } else for (let i = -3; i <= 3; i++) rect(c, x + i * 3, y + Math.sin(i * 7) * 8, 3, 3, '#6c7782');
+  }
+  if (b.kettle) {
+    ring(c, x, y, 10, 8, gold);
+    for (const i of [-1, 0, 1]) line(c, x + i * 4, y + 2, x + i * 4 + 1, y - 3, lemon);
+  }
+  if (b.buried) {
+    rect(c, x - 12, y - 8, 24, 16, '#6ac4d777');
+    line(c, x - 9, y + 6, x + 2, y - 7, '#cefff7');
+  }
+  if (b.sluice) {
+    ring(c, x, y, 11, 10, b.contact || wet(b) ? aqua : gold);
+    if (!b.contact && !wet(b)) star(c, x, y, 3, lemon);
+  }
+  if (b.rod) {
+    const phase = t % 360;
+    disk(c, x, y + 1, 10, 5, ink);
+    ring(c, x, y, 10, 5, gold);
+    rect(c, x - 2, y - 21, 5, 22, '#955c41');
+    rect(c, x, y - 22, 2, 22, lemon);
+    gem(c, x, y - 22, 6, 10, ['#56357d', '#8961c9', '#cc91ff', '#fffeff']);
+    ring(c, x, y, 13, 7, '#f4b6ff', 0, (phase / 360) * 6.28);
+    if (phase > 280) {
+      shine(c, x, y - 21, 28, '#c981ff', (phase - 280) / 100);
+      star(c, x, y - 22, 4, '#fff');
+    }
+    if (phase < 13 && t >= 360) {
+      let u = x;
+      for (let j = 0; j < 24; j++) {
+        const v = x + Math.sin(j * 17 + t * 0.45) * 9;
+        line(c, u, y - 22 - j * 9, v, y - 31 - j * 9, '#fffbff');
+        line(c, u + 1, y - 22 - j * 9, v + 1, y - 31 - j * 9, '#c38aff');
+        u = v;
+      }
+      shine(c, x, y - 20, 34, '#b685ff', 0.75);
+    }
+  }
   if (b.source) {
     ring(c, x, y, 4 + (t % 30) / 4, 2 + (t % 30) / 7, aqua);
     rect(c, x, y - 16 + (t % 16), 2, 4, '#e0ffff');
@@ -371,7 +471,7 @@ function surface(c, b, g, t) {
       shine(c, x, y, 32, aqua, 0.5);
     }
   }
-  if (b.heal || b.rune || b.basin || b.plate || b.receiver || b.vent || b.cooled) {
+  if (b.heal || (b.rune && !b.solid) || b.basin || b.plate || b.receiver || b.vent || b.cooled) {
     const color = b.heal
       ? '#69ffac'
       : b.vent
@@ -514,7 +614,56 @@ export function render(c, game, camera, aim, particles, quality) {
     if (x < X - 30 || x > X + w + 30 || y < Y - 20 || y > Y + h + 40) continue;
     disk(c, x, y + 2, a.r * 24 + 4, 5, '#020b1f99');
     if (a.type === 'crate') {
-      crate(c, x, y);
+      if (a.material === 'iron') {
+        rect(c, x - 11, y - 15, 23, 26, ink);
+        for (let i = -2; i <= 2; i++)
+          rect(
+            c,
+            x - 9,
+            y - 13 + (i + 2) * 4,
+            19,
+            4,
+            ['#caf0f2', '#87a7bb', '#6386a0', '#4e627f', '#304762'][i + 2],
+          );
+        for (let d of [-1, 1]) {
+          rect(c, x - 10, y - 4 + 10 * d, 21, 2, '#b6d6df');
+          for (let k of [-1, 1]) disk(c, x + k * 8, y - 3 + d * 9, 1, 1, gold);
+        }
+        disk(c, x, y - 3, 7, 7, ink);
+        ring(c, x, y - 3, 6, 6, a.magnet ? aqua : gold);
+        poly(
+          c,
+          [
+            [x + 1, y - 8],
+            [x - 4, y - 2],
+            [x, y - 2],
+            [x - 1, y + 2],
+            [x + 4, y - 4],
+            [x, y - 4],
+          ],
+          a.magnet ? aqua : lemon,
+        );
+        if (a.magnet) {
+          shine(c, x, y - 3, 22, '#4cd4ff', 0.4);
+          for (const d of [-1, 1])
+            ring(c, x, y - 3, 14 + (t % 10) * 0.4, 11, aqua, (d * Math.PI) / 2 + 1, (d * Math.PI) / 2 + 2);
+        }
+      } else {
+        crate(c, x, y + (g.at(a.x, a.y).deep ? Math.round(Math.sin(t / 10) * 2) : 0));
+        if (a.burn) {
+          for (let i = -2; i <= 2; i++)
+            poly(
+              c,
+              [
+                [x + i * 4 - 3, y - 6],
+                [x + i * 4 + 1, y - 19 + Math.sin(i + t / 5) * 6],
+                [x + i * 4 + 3, y - 6],
+              ],
+              i % 2 ? '#ff6032' : lemon,
+            );
+          shine(c, x, y - 13, 20, '#ff6720', 0.45);
+        }
+      }
       continue;
     }
     const hero = a === p,
@@ -624,6 +773,12 @@ export function render(c, game, camera, aim, particles, quality) {
       for (let d of [-1, 1]) for (let i = 0; i <= 1; i++) line(c, x - 4 * d, yy - 4 + i, x, yy + i, lemon);
     }
   }
+  if (game.garden)
+    for (let i = 0; i < 42 + quality * 22; i++) {
+      const y = (i * 53 + t * (2 + (i % 2))) % h,
+        x = (i * 157 + w - ((y * 0.35) % w)) % w;
+      line(c, x, y, x - 2, y + 6, '#a4e6ff66');
+    }
   for (let i = 0; i < quality * 24; i++) {
     const x = (i * 107 + t * 0.09) % w,
       y = (i * 61 + h - ((t * 0.16) % h)) % h;

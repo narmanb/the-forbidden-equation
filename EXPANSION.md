@@ -1,4 +1,6 @@
-# Proposed next chapter — The Storm Gardens
+# Storm Gardens design notes
+
+The title menu now includes the first standalone challenge. This document records the original proposal. The current room uses an eastern arch, a covered relay and a six-second rod strike. The seed bed, lift and later chapters remain ideas.
 
 The observatory used to collect lightning from the canopy. Now the greenhouses are flooding. To reach the roof, restart a lift while keeping its platform safe to stand on.
 

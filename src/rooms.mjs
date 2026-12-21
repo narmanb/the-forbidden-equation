@@ -6,6 +6,7 @@ export const areas = [
   'The Inversion Lab',
   'Heart of the Equation',
   'The Testing Vault',
+  'Storm Gardens',
 ];
 export const notes = [
   'The first law was written in rain.',
@@ -14,6 +15,7 @@ export const notes = [
   'We mistook the weight of light for the will of a god.',
   'The last equation is still trying to balance itself.',
   'The order left this vault outside of time.',
+  'The glasshouse drank lightning long before the order learned to bottle it.',
 ];
 export const tips = [
   'Aim Water at the marked basin. Ice the dark channel with Cold, then walk across. Spark the copper relay beyond.',
@@ -22,6 +24,7 @@ export const tips = [
   'Force a crate onto the gold plate or stand on it yourself. The latch stays open. Try a Focus bolt.',
   'Dodge the radial volleys. Charge a relay to break the shield for a few seconds. Force staggers armor.',
   'Experiment freely. Reset the room or summon new targets from Pause. Tap Log to inspect reactions.',
+  'Stand on the gold plate to flood the wire gap, or fill it yourself. Spark the west rod or wait for lightning. Freeze the river or break the cracked shortcut with steam.',
 ];
 export function room(index, emit) {
   const w = index === 0 ? 27 : 31,
@@ -51,13 +54,26 @@ export function room(index, emit) {
       )
         tile(i, j, pillar);
     }
-  const exit = tile(w - 2, 9, { ...wall, gate: index < 4 });
+  const exit = tile(w - 2, 9, { ...wall, gate: index < 4 || index === 6 });
   if (index !== 5) {
     tile(w - 3, 8, pillar);
     tile(w - 3, 10, pillar);
   }
   tile(4, 4, { heal: true });
+  function pocket(x, y) {
+    tile(x, y, { ...pool, water: 1.65, kettle: true });
+    tile(x - 1, y, wall);
+    tile(x, y - 1, wall);
+    tile(x + 1, y, { solid: true, kind: 'fracture', integrity: 26 });
+  }
+  function iron(x, y) {
+    spawns.push(['crate', x + 0.5, y + 0.5, 'iron']);
+  }
   if (index === 0) {
+    pocket(6, 6);
+    tile(7, 6, { rune: true });
+    iron(5, 11);
+    rect(4, 11, 3, 1, wire);
     rect(10, 2, 2, 15, river);
     tile(10, 3, { source: true });
     rect(8, 2, 2, 5, wall);
@@ -103,6 +119,8 @@ export function room(index, emit) {
       }
     }
     rect(14, 8, 2, 3, pool);
+    pocket(8, 4);
+    iron(6, 13);
     spawn('wisp', 7, 6);
     spawn('wisp', 14, 12);
     spawn('warden', 15, 6);
@@ -121,6 +139,8 @@ export function room(index, emit) {
       rect(x, 11, 1, 3, pillar);
       spawn('crate', x, 9);
     }
+    iron(7, 14);
+    tile(10, 14, { solid: true, kind: 'fracture', integrity: 26 });
     spawn('stalker', 10, 4);
     spawn('warden', 14, 10);
     spawn('warden', 21, 8);
@@ -138,7 +158,38 @@ export function room(index, emit) {
     }
     spawn('regulator', 17, 9);
     spawn('crate', 9, 11);
+  } else if (index === 6) {
+    // A glass-covered conductor only accepts pulses from the exposed west end.
+    rect(7, 7, 3, 1, wire);
+    tile(7, 7, { rod: true });
+    tile(10, 7, { level: -1.8, sluice: true });
+    rect(11, 7, 4, 1, { ...wire, buried: true });
+    tile(14, 7, relay);
+    tile(6, 11, { plate: true, hold: true });
+    iron(10, 10);
+    spawn('crate', 4, 11);
+    rect(17, 2, 2, 15, river);
+    tile(18, 3, { source: true });
+    rect(17, 12, 2, 2, { deep: false, water: 0, level: 0 });
+    rect(17, 12, 1, 2, wall);
+    pocket(16, 13);
+    for (const x of [4, 12, 21, 26]) for (const y of [5, 15]) tile(x, y, pillar);
+    rect(21, 7, 5, 2, pool);
+    rect(20, 12, 4, 1, oil);
+    rect(24, 11, 1, 3, root);
+    spawn('crawler', 13, 11);
+    spawn('stalker', 23, 10);
+    spawn('wisp', 26, 6);
+    for (const x of [3, 5, 8, 13, 15, 20, 22, 25, 27])
+      for (const y of [3, 14]) {
+        const c = grid.at(x, y);
+        if (!c.solid && !c.water) c.bloom = true;
+      }
   } else {
+    pocket(6, 4);
+    iron(8, 11);
+    tile(10, 11, { solid: true, kind: 'fracture', integrity: 26 });
+    iron(4, 13);
     rect(11, 2, 2, 11, river);
     tile(12, 3, { source: true });
     rect(6, 6, 5, 2, pool);

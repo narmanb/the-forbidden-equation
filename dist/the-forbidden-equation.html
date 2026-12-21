@@ -625,7 +625,7 @@ function spell([e, f, m]) {
 }
 const block = { solid: true, kind: 'wall', water: 0, ice: 0, temp: 0, charge: 0, steam: 0 };
 const wet = (c) => c.water >= 0.18 && !c.ice;
-const conducts = (c) => !c.solid && (c.metal || wet(c));
+const conducts = (c) => !c.solid && (c.metal || c.contact || wet(c));
 const blocked = (c) => c.solid || (c.deep && !c.ice);
 class Field {
   constructor(w, h, emit = () => {}) {
@@ -690,7 +690,7 @@ class Field {
       }
     }
     if (e === 1 || e === 3) c.temp = clamp(c.temp + (e === 1 ? -66 : 84) * p, -120, 160);
-    if (e === 2 && conducts(c) && this.pending.length < 320)
+    if (e === 2 && !c.buried && conducts(c) && this.pending.length < 320)
       this.pending.push({ c, q: Math.min(18, 12 * p), seen: new Set() });
     this.phase(c);
   }
@@ -731,6 +731,15 @@ class Field {
     c.water -= q;
     n.water += q;
   }
+  // Integrity is shared by high-speed collisions and confined steam.
+  strike(c, energy) {
+    if (!c.integrity || energy < 6) return;
+    c.integrity = Math.max(0, c.integrity - energy);
+    if (!c.integrity) {
+      c.solid = false;
+      this.emit('Breach', c, 4);
+    } else this.emit('Cracked', c, 4);
+  }
   step() {
     this.tick++;
     const { flow, vapor, cells, edges } = this;
@@ -739,7 +748,7 @@ class Field {
     for (const c of cells) {
       if (c.source) this.add(c, Math.min(0.35, 1.8 - c.water - c.ice));
       if (c.vent && this.tick % 45 === 0) this.apply(c, 3, 1);
-      if (c.ice && !c.metal) c.charge = 0;
+      if (c.ice && !c.metal && !c.contact) c.charge = 0;
       if (c.charge > 0) c.charge = Math.max(0, c.charge - 1.6);
       if (!c.water && !c.steam && !c.fire) continue;
       for (const n of edges[c.i]) {
@@ -777,18 +786,32 @@ class Field {
         this.phase(c);
       }
     }
+    // Vapour vents freely unless at least three sides are closed.
+    for (const c of cells) {
+      if (c.steam < 0.4) continue;
+      const sides = edges[c.i].filter((n) => n.solid || n.ice);
+      if (sides.length < 3) continue;
+      const weak = sides.find((n) => n.integrity);
+      if (weak) {
+        this.strike(weak, c.steam * 18);
+        c.steam *= 0.35;
+      }
+    }
     // One edge per tick. Each pulse has a finite frontier and a shared visit budget.
     const next = [];
     for (const { c, q, seen } of this.pending.slice(0, 320)) {
       if (q < 1 || !conducts(c) || seen.has(c) || seen.size >= 96) continue;
       seen.add(c);
+      if (c.contact && !c.metal && !wet(c) && !c.charge)
+        this.emit(c.contact === 'iron' ? 'Iron bridge' : 'Living bridge', c, 2);
       c.charge = Math.max(c.charge, q);
       if (c.receiver && q >= 2 && !c.power) {
         c.power = true;
         this.emit('Powered', c, 2);
       }
       for (const n of edges[c.i])
-        if (conducts(n) && !seen.has(n) && next.length < 320) next.push({ c: n, q: q - 1, seen });
+        if ((!n.buried || c.x < n.x) && conducts(n) && !seen.has(n) && next.length < 320)
+          next.push({ c: n, q: q - 1, seen });
     }
     this.pending = next;
   }
@@ -802,6 +825,7 @@ const areas = [
   'The Inversion Lab',
   'Heart of the Equation',
   'The Testing Vault',
+  'Storm Gardens',
 ];
 const notes = [
   'The first law was written in rain.',
@@ -810,6 +834,7 @@ const notes = [
   'We mistook the weight of light for the will of a god.',
   'The last equation is still trying to balance itself.',
   'The order left this vault outside of time.',
+  'The glasshouse drank lightning long before the order learned to bottle it.',
 ];
 const tips = [
   'Aim Water at the marked basin. Ice the dark channel with Cold, then walk across. Spark the copper relay beyond.',
@@ -818,6 +843,7 @@ const tips = [
   'Force a crate onto the gold plate or stand on it yourself. The latch stays open. Try a Focus bolt.',
   'Dodge the radial volleys. Charge a relay to break the shield for a few seconds. Force staggers armor.',
   'Experiment freely. Reset the room or summon new targets from Pause. Tap Log to inspect reactions.',
+  'Stand on the gold plate to flood the wire gap, or fill it yourself. Spark the west rod or wait for lightning. Freeze the river or break the cracked shortcut with steam.',
 ];
 function room(index, emit) {
   const w = index === 0 ? 27 : 31,
@@ -847,13 +873,26 @@ function room(index, emit) {
       )
         tile(i, j, pillar);
     }
-  const exit = tile(w - 2, 9, { ...wall, gate: index < 4 });
+  const exit = tile(w - 2, 9, { ...wall, gate: index < 4 || index === 6 });
   if (index !== 5) {
     tile(w - 3, 8, pillar);
     tile(w - 3, 10, pillar);
   }
   tile(4, 4, { heal: true });
+  function pocket(x, y) {
+    tile(x, y, { ...pool, water: 1.65, kettle: true });
+    tile(x - 1, y, wall);
+    tile(x, y - 1, wall);
+    tile(x + 1, y, { solid: true, kind: 'fracture', integrity: 26 });
+  }
+  function iron(x, y) {
+    spawns.push(['crate', x + 0.5, y + 0.5, 'iron']);
+  }
   if (index === 0) {
+    pocket(6, 6);
+    tile(7, 6, { rune: true });
+    iron(5, 11);
+    rect(4, 11, 3, 1, wire);
     rect(10, 2, 2, 15, river);
     tile(10, 3, { source: true });
     rect(8, 2, 2, 5, wall);
@@ -899,6 +938,8 @@ function room(index, emit) {
       }
     }
     rect(14, 8, 2, 3, pool);
+    pocket(8, 4);
+    iron(6, 13);
     spawn('wisp', 7, 6);
     spawn('wisp', 14, 12);
     spawn('warden', 15, 6);
@@ -917,6 +958,8 @@ function room(index, emit) {
       rect(x, 11, 1, 3, pillar);
       spawn('crate', x, 9);
     }
+    iron(7, 14);
+    tile(10, 14, { solid: true, kind: 'fracture', integrity: 26 });
     spawn('stalker', 10, 4);
     spawn('warden', 14, 10);
     spawn('warden', 21, 8);
@@ -934,7 +977,38 @@ function room(index, emit) {
     }
     spawn('regulator', 17, 9);
     spawn('crate', 9, 11);
+  } else if (index === 6) {
+    // A glass-covered conductor only accepts pulses from the exposed west end.
+    rect(7, 7, 3, 1, wire);
+    tile(7, 7, { rod: true });
+    tile(10, 7, { level: -1.8, sluice: true });
+    rect(11, 7, 4, 1, { ...wire, buried: true });
+    tile(14, 7, relay);
+    tile(6, 11, { plate: true, hold: true });
+    iron(10, 10);
+    spawn('crate', 4, 11);
+    rect(17, 2, 2, 15, river);
+    tile(18, 3, { source: true });
+    rect(17, 12, 2, 2, { deep: false, water: 0, level: 0 });
+    rect(17, 12, 1, 2, wall);
+    pocket(16, 13);
+    for (const x of [4, 12, 21, 26]) for (const y of [5, 15]) tile(x, y, pillar);
+    rect(21, 7, 5, 2, pool);
+    rect(20, 12, 4, 1, oil);
+    rect(24, 11, 1, 3, root);
+    spawn('crawler', 13, 11);
+    spawn('stalker', 23, 10);
+    spawn('wisp', 26, 6);
+    for (const x of [3, 5, 8, 13, 15, 20, 22, 25, 27])
+      for (const y of [3, 14]) {
+        const c = grid.at(x, y);
+        if (!c.solid && !c.water) c.bloom = true;
+      }
   } else {
+    pocket(6, 4);
+    iron(8, 11);
+    tile(10, 11, { solid: true, kind: 'fracture', integrity: 26 });
+    iron(4, 13);
     rect(11, 2, 2, 11, river);
     tile(12, 3, { source: true });
     rect(6, 6, 5, 2, pool);
@@ -968,15 +1042,21 @@ const stats = {
   stalker: [65, 0.85, 0.29, 2.2, 3.6, 30, 56, 13, 0.8],
   regulator: [510, 5, 0.67, 1.12, 8, 58, 76, 15, 0.78],
 };
-function body(type, x, y) {
+function body(
+  type,
+  x,
+  y,
+  material = type === 'crate' ? 'wood' : type === 'warden' ? 'iron' : 'flesh',
+) {
   const [max, mass, r, speed, reach, tell, rest, damage, resist = 1] = stats[type];
   return {
     type,
+    material,
     x,
     y,
     max,
     hp: max,
-    mass,
+    mass: type === 'crate' && material === 'iron' ? 2.3 : mass,
     r,
     speed,
     reach,
@@ -1002,7 +1082,7 @@ function body(type, x, y) {
 }
 function available(level, term, id) {
   return (
-    level === 5 ||
+    level >= 5 ||
     id <
       [
         [4, 4, 5, 5, 5],
@@ -1021,6 +1101,7 @@ class Game {
   load(level) {
     this.level = level;
     this.sandbox = level === 5;
+    this.garden = level === 6;
     this.time = 0;
     this.state = 'playing';
     this.events = [];
@@ -1041,6 +1122,9 @@ class Game {
     this.insight = false;
     for (const s of spawns) (s[0] === 'crate' ? this.crates : this.foes).push(body(...s));
     this.receivers = grid.cells.filter((c) => c.receiver);
+    this.rod = grid.cells.find((c) => c.rod);
+    this.sluice = grid.cells.find((c) => c.sluice);
+    this.contacts = [];
     this.pool = grid.cells.find((c) => c.basin);
     this.plate = grid.cells.find((c) => c.plate);
     this.signal('Checkpoint', this.p, 4);
@@ -1060,7 +1144,7 @@ class Game {
       for (let i = Math.floor(x - r); i <= x + r; i++) {
         const c = this.grid.at(i, j);
         if (
-          (c.solid || (blocked(c) && !['wisp', 'regulator'].includes(a.type))) &&
+          (c.solid || (blocked(c) && a.material !== 'wood' && !['wisp', 'regulator'].includes(a.type))) &&
           Math.hypot(clamp(x, i, i + 1) - x, clamp(y, j, j + 1) - y) < r
         )
           return false;
@@ -1073,6 +1157,45 @@ class Game {
     const steps = Math.ceil(Math.hypot(dx, dy) / 0.12);
     let hit = false;
     for (let i = 0; i < steps; i++) {
+      // Exchange normal momentum before a crate can enter a body.
+      if (a.type === 'crate') {
+        const next = { x: a.x + dx / steps, y: a.y + dy / steps };
+        for (const b of [this.p, ...this.foes, ...this.crates]) {
+          if (
+            a === b ||
+            b.hp <= 0 ||
+            b.dash ||
+            distance(next, b) >= a.r + b.r ||
+            distance(next, b) >= distance(a, b)
+          )
+            continue;
+          const t = towards(a, b),
+            nx = Math.cos(t),
+            ny = Math.sin(t);
+          const approach = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+          if (approach > 0) {
+            const impulse = (1.15 * approach) / (1 / a.mass + 1 / b.mass);
+            a.vx -= (nx * impulse) / a.mass;
+            a.vy -= (ny * impulse) / a.mass;
+            b.vx += (nx * impulse) / b.mass;
+            b.vy += (ny * impulse) / b.mass;
+            if (approach > 5) {
+              this.signal('Collision', b, 4);
+              if (b.type !== 'crate') this.hurt(b, Math.min(34, impulse * 1.6), t, 0, 4);
+            }
+          }
+          return true;
+        }
+      }
+      // Only actual motion into the face of masonry can fracture it.
+      if (a.type === 'crate' || a.lunge || a.open) {
+        const speed = a.lunge ? 12.9 : Math.hypot(a.vx, a.vy);
+        if (speed > 4) {
+          const dir = Math.atan2(dy, dx),
+            n = point(a, a.r + Math.hypot(dx, dy) / steps, dir);
+          this.grid.strike(this.grid.at(n.x, n.y), speed * a.mass * 1.65);
+        }
+      }
       if (this.free(a, a.x + dx / steps, a.y)) a.x += dx / steps;
       else {
         hit = true;
@@ -1120,7 +1243,18 @@ class Game {
     }
   }
   affect(a, e, p, t) {
-    if (a.type === 'crate' && e !== 4 && e !== 3) return;
+    if (a.type === 'crate' && e !== 4) {
+      if (e === 0) {
+        a.damp = 240;
+        a.burn = 0;
+      }
+      if (e === 1) a.burn = 0;
+      if (e === 3 && a.material === 'wood') {
+        if (!a.damp) a.burn = 150;
+        this.hurt(a, (a.damp ? 7 : 23) * p, t, 0, e);
+      }
+      return;
+    }
     if ((a.immune || a.dash) && a === this.p) return;
     if (e === 0) a.damp = 240;
     if (e === 1) {
@@ -1330,20 +1464,75 @@ class Game {
     }
     if (a.type === 'crawler' && this.time % 20 === 0) this.grid.add(this.grid.at(a.x, a.y), 0.32);
   }
+  // Rebuild conductive footprints from moving bodies every field tick.
+  physics() {
+    const g = this.grid,
+      bodies = [this.p, ...this.foes, ...this.crates];
+    for (const c of this.contacts) c.contact = null;
+    this.contacts.length = 0;
+    for (const a of bodies) {
+      const c = g.at(a.x, a.y);
+      if (a.material === 'iron' || (a.damp && a.type !== 'crate')) {
+        c.contact = a.material;
+        this.contacts.push(c);
+      }
+      if (a.material === 'wood') {
+        if (wet(c) || a.damp) a.burn = 0;
+        else if (c.fire) a.burn = 150;
+        if (a.burn) {
+          a.burn -= 6;
+          this.hurt(a, 3);
+          if (c.fuel) g.apply(c, 3, 0.8);
+        }
+      }
+    }
+    if (this.sluice) {
+      this.plate.power = bodies.some((a) => distance(a, this.plate) < 0.6);
+      this.sluice.source = this.plate.power;
+    }
+    if (this.rod && this.time % 360 === 0) {
+      g.apply(this.rod, 2, 1.5);
+      this.signal('Lightning', this.rod, 2);
+    }
+    g.step();
+    for (const a of this.crates) {
+      if (a.material !== 'iron') continue;
+      const c = g.at(a.x, a.y);
+      if (c.charge > 1) a.magnet = 90;
+      else if (a.magnet) a.magnet -= 6;
+      if (!a.magnet) continue;
+      for (const b of [...this.crates, ...this.foes]) {
+        if (
+          a === b ||
+          b.material !== 'iron' ||
+          distance(a, b) > 4 ||
+          distance(a, b) < a.r + b.r + 0.1 ||
+          !g.clear(a, b)
+        )
+          continue;
+        const t = towards(b, a),
+          force = 5 / b.mass;
+        b.vx += Math.cos(t) * force;
+        b.vy += Math.sin(t) * force;
+      }
+    }
+  }
   hazard(a) {
     const c = this.grid.at(a.x, a.y);
     if (wet(c)) a.damp = 180;
     if (c.fire || (c.vent && c.temp > 35) || c.steam > 0.56) {
-      if (a.type !== 'wisp') this.hurt(a, 9, 0, 0, 3);
+      if (a.type !== 'wisp' && !(a.type === 'crate' && a.material === 'iron')) this.hurt(a, 9, 0, 0, 3);
     }
     if (c.charge > 1.2 && !a.immune && a.type !== 'crate') this.affect(a, 2, 0.48, 0);
   }
   guidance() {
     const closest = (list) => list.slice().sort((a, b) => distance(this.p, a) - distance(this.p, b))[0];
     if (this.sandbox) return;
+    if (this.garden && !this.receivers[0].power)
+      return wet(this.sluice) || this.sluice.contact ? this.rod : this.plate;
     if (this.pool && !this.pool.filled) return this.pool;
     if (this.level < 2 && !this.receivers[0].power) return this.receivers[0];
-    if (this.plate && !this.plate.power) return this.plate;
+    if (this.plate && !this.plate.hold && !this.plate.power) return this.plate;
     if (this.level === 2) {
       const vent = closest(this.grid.cells.filter((c) => c.vent));
       if (vent) return vent;
@@ -1352,13 +1541,17 @@ class Game {
   }
   objectives() {
     if (this.sandbox) return 'Experiment freely';
+    if (this.garden && !this.receivers[0].power)
+      return wet(this.sluice) || this.sluice.contact
+        ? 'Spark the rod or wait for lightning'
+        : 'Flood the gap · stand on the plate';
     if (this.level === 0 && !this.pool.filled) return 'Fill the basin with Water';
     if (this.level === 0 && this.p.x < 12 && !this.receivers[0].power) return 'Freeze the channel with Cold';
     if (this.level < 2 && !this.receivers[0].power)
       return this.level ? 'Spark the canal to power the relay' : 'Cast Spark at the brass relay';
     if (this.level === 2 && this.grid.cells.some((c) => c.vent && !c.cooled))
       return 'Cool all four vents  ·  ' + this.grid.cells.filter((c) => c.cooled).length + '/4';
-    if (this.plate && !this.plate.power) return 'Put weight on the gold plate';
+    if (this.plate && !this.plate.hold && !this.plate.power) return 'Put weight on the gold plate';
     if (this.foes.length)
       return this.level === 4
         ? this.breached
@@ -1372,7 +1565,7 @@ class Game {
     this.time++;
     const p = this.p,
       g = this.grid;
-    if (this.time % 6 === 0) g.step();
+    if (this.time % 6 === 0) this.physics();
     if (this.time % 30 === 0 && this.level === 4 && this.phase > 1) {
       const pos = 8 + ((this.time / 30) % 15);
       for (const y of [5, 13]) {
@@ -1391,7 +1584,7 @@ class Game {
       if (a.hp <= 0) continue;
       const hit = this.move(a, a.vx / 60, a.vy / 60);
       if (hit && a !== p && a.type !== 'crate' && a.open) this.hurt(a, 10, 0, 0, 4);
-      const drag = c.ice ? 0.96 : 0.88;
+      const drag = c.ice ? 0.96 : c.deep && a.material === 'wood' ? 0.93 : 0.88;
       a.vx *= drag;
       a.vy *= drag;
       if (a !== p && a.type !== 'crate') this.think(a);
@@ -1439,7 +1632,12 @@ class Game {
       this.signal('Memory', p);
     }
     if (this.pool && wet(this.pool)) this.pool.filled = true;
-    if (this.plate && !this.plate.power && [p, ...this.crates].some((a) => distance(a, this.plate) < 0.6)) {
+    if (
+      this.plate &&
+      !this.plate.hold &&
+      !this.plate.power &&
+      [p, ...this.crates, ...this.foes].some((a) => distance(a, this.plate) < 0.6)
+    ) {
       this.plate.power = true;
       this.signal('Latched', this.plate);
     }
@@ -1470,12 +1668,16 @@ class Game {
       !this.foes.length &&
       (!this.pool || this.pool.filled) &&
       (this.level >= 2 || this.receivers[0].power) &&
-      (!this.plate || this.plate.power) &&
+      (!this.plate || this.plate.hold || this.plate.power) &&
+      (!this.garden || this.receivers[0].power) &&
       !g.cells.some((c) => c.vent && !c.cooled)
     ) {
       if (this.exit.solid) this.signal('Opened', this.exit);
       this.exit.solid = false;
-      if (distance(this.exit, p) < 1) this.load(this.level + 1);
+      if (distance(this.exit, p) < 1) {
+        if (this.garden) this.state = 'harvest';
+        else this.load(this.level + 1);
+      }
     }
   }
 }
@@ -2028,6 +2230,7 @@ const palettes = [
   ['#31304c', '#444263', '#68658a', '#201f36', '#b998ff'],
   ['#212d45', '#323e5c', '#515d79', '#151d36', '#ff649d'],
   ['#23374a', '#32485b', '#456275', '#142637', '#51e3ff'],
+  ['#15353b', '#24504d', '#457263', '#0c2933', '#92ffbd'],
 ];
 function slab(c, x, y, w, h, p, rnd) {
   const [low, mid, hi, edge] = p;
@@ -2278,6 +2481,53 @@ function scenery(game) {
       for (let j = 0; j < 12; j++)
         rect(c, b.x * 24 - 12, b.y * 24 + 12 + j, 24, 1, 'rgba(5,10,25,' + (0.38 - j * 0.03) + ')');
     }
+  if (game.garden) {
+    // Glass roof shadows, overgrown ribs, flowering vines.
+    for (let x = -a.height; x < a.width; x += 96) {
+      for (const d of [0, 3, 48]) line(c, x + d, 0, x + a.height + d, a.height, '#82f1cb20');
+      line(c, x, 0, x - a.height, a.height, '#b0ffdb17');
+    }
+    for (const b of g.cells) {
+      const x = b.x * 24,
+        y = b.y * 24;
+      if (b.bloom || b.kind === 'pillar' || (b.kind === 'wall' && !b.gate && rnd() < 0.6)) {
+        for (let k = -1; k <= 1; k++) {
+          let xx = x + k * 8,
+            yy = y - 6 + rnd() * 7;
+          for (let j = 0; j < 13; j++) {
+            const angle = j * 2.4,
+              dx = 10 * Math.cos(angle),
+              dy = 8 * Math.sin(angle);
+            poly(
+              c,
+              [
+                [xx, yy],
+                [xx + dx * 0.6 - dy * 0.25, yy + dy * 0.6 + dx * 0.25],
+                [xx + dx, yy + dy],
+                [xx + dx * 0.6 + dy * 0.25, yy + dy * 0.6 - dx * 0.25],
+              ],
+              ['#092d36', '#106046', '#3b9662'][j % 3],
+            );
+            line(c, xx, yy, xx + dx, yy + dy, j % 3 ? '#196044' : '#75b969');
+          }
+          if (k !== 0) {
+            const col = rnd() < 0.6 ? '#ff7891' : '#ffe49b';
+            for (let j = 0; j < 5; j++)
+              disk(c, xx + Math.cos(j * 1.257) * 3, yy + Math.sin(j * 1.257) * 3, 2, 2, col);
+            disk(c, xx, yy, 2, 2, '#b44846');
+            rect(c, xx, yy - 1, 2, 2, lemon);
+          }
+        }
+        if (b.kind === 'pillar')
+          for (let j = 0; j < 4; j++) {
+            const xx = x - 10 + j * 6,
+              h = rnd() * 20 + 12;
+            line(c, xx, y, xx, y + h, '#74b768');
+            for (let i = 2; i < h; i += 3) rect(c, xx + (i % 2 ? -3 : 0), y + i, 4, 2, '#42af76');
+          }
+      }
+    }
+  }
   const shade = c.createLinearGradient(0, 0, 0, a.height);
   for (let [offset, col] of [
     [0, '#04091bec'],
@@ -2345,6 +2595,58 @@ function surface(c, b, g, t) {
           rect(c, left - side * 4, y - 12 + ((t / 5 + i * 6) % 24), 2, 2, '#b7e7dd');
       }
   }
+  if (b.kind === 'fracture') {
+    if (b.solid) {
+      slab(c, x - 12, y - 16, 24, 27, palettes[0], random(b.i));
+      for (const [u, v, U, V] of [
+        [-3, -15, 3, -9],
+        [3, -9, -3, -4],
+        [-3, -4, 3, -1],
+        [3, -1, -1, 10],
+        [-3, -4, -10, 1],
+        [3, -1, 10, -4],
+      ]) {
+        line(c, x + u - 1, y + v, x + U - 1, y + V, ink);
+        line(c, x + u, y + v, x + U, y + V, lemon);
+      }
+      shine(c, x, y, 13, gold, b.integrity < 26 ? 0.7 : 0.22);
+    } else for (let i = -3; i <= 3; i++) rect(c, x + i * 3, y + Math.sin(i * 7) * 8, 3, 3, '#6c7782');
+  }
+  if (b.kettle) {
+    ring(c, x, y, 10, 8, gold);
+    for (const i of [-1, 0, 1]) line(c, x + i * 4, y + 2, x + i * 4 + 1, y - 3, lemon);
+  }
+  if (b.buried) {
+    rect(c, x - 12, y - 8, 24, 16, '#6ac4d777');
+    line(c, x - 9, y + 6, x + 2, y - 7, '#cefff7');
+  }
+  if (b.sluice) {
+    ring(c, x, y, 11, 10, b.contact || wet(b) ? aqua : gold);
+    if (!b.contact && !wet(b)) star(c, x, y, 3, lemon);
+  }
+  if (b.rod) {
+    const phase = t % 360;
+    disk(c, x, y + 1, 10, 5, ink);
+    ring(c, x, y, 10, 5, gold);
+    rect(c, x - 2, y - 21, 5, 22, '#955c41');
+    rect(c, x, y - 22, 2, 22, lemon);
+    gem(c, x, y - 22, 6, 10, ['#56357d', '#8961c9', '#cc91ff', '#fffeff']);
+    ring(c, x, y, 13, 7, '#f4b6ff', 0, (phase / 360) * 6.28);
+    if (phase > 280) {
+      shine(c, x, y - 21, 28, '#c981ff', (phase - 280) / 100);
+      star(c, x, y - 22, 4, '#fff');
+    }
+    if (phase < 13 && t >= 360) {
+      let u = x;
+      for (let j = 0; j < 24; j++) {
+        const v = x + Math.sin(j * 17 + t * 0.45) * 9;
+        line(c, u, y - 22 - j * 9, v, y - 31 - j * 9, '#fffbff');
+        line(c, u + 1, y - 22 - j * 9, v + 1, y - 31 - j * 9, '#c38aff');
+        u = v;
+      }
+      shine(c, x, y - 20, 34, '#b685ff', 0.75);
+    }
+  }
   if (b.source) {
     ring(c, x, y, 4 + (t % 30) / 4, 2 + (t % 30) / 7, aqua);
     rect(c, x, y - 16 + (t % 16), 2, 4, '#e0ffff');
@@ -2373,7 +2675,7 @@ function surface(c, b, g, t) {
       shine(c, x, y, 32, aqua, 0.5);
     }
   }
-  if (b.heal || b.rune || b.basin || b.plate || b.receiver || b.vent || b.cooled) {
+  if (b.heal || (b.rune && !b.solid) || b.basin || b.plate || b.receiver || b.vent || b.cooled) {
     const color = b.heal
       ? '#69ffac'
       : b.vent
@@ -2516,7 +2818,56 @@ function render(c, game, camera, aim, particles, quality) {
     if (x < X - 30 || x > X + w + 30 || y < Y - 20 || y > Y + h + 40) continue;
     disk(c, x, y + 2, a.r * 24 + 4, 5, '#020b1f99');
     if (a.type === 'crate') {
-      crate(c, x, y);
+      if (a.material === 'iron') {
+        rect(c, x - 11, y - 15, 23, 26, ink);
+        for (let i = -2; i <= 2; i++)
+          rect(
+            c,
+            x - 9,
+            y - 13 + (i + 2) * 4,
+            19,
+            4,
+            ['#caf0f2', '#87a7bb', '#6386a0', '#4e627f', '#304762'][i + 2],
+          );
+        for (let d of [-1, 1]) {
+          rect(c, x - 10, y - 4 + 10 * d, 21, 2, '#b6d6df');
+          for (let k of [-1, 1]) disk(c, x + k * 8, y - 3 + d * 9, 1, 1, gold);
+        }
+        disk(c, x, y - 3, 7, 7, ink);
+        ring(c, x, y - 3, 6, 6, a.magnet ? aqua : gold);
+        poly(
+          c,
+          [
+            [x + 1, y - 8],
+            [x - 4, y - 2],
+            [x, y - 2],
+            [x - 1, y + 2],
+            [x + 4, y - 4],
+            [x, y - 4],
+          ],
+          a.magnet ? aqua : lemon,
+        );
+        if (a.magnet) {
+          shine(c, x, y - 3, 22, '#4cd4ff', 0.4);
+          for (const d of [-1, 1])
+            ring(c, x, y - 3, 14 + (t % 10) * 0.4, 11, aqua, (d * Math.PI) / 2 + 1, (d * Math.PI) / 2 + 2);
+        }
+      } else {
+        crate(c, x, y + (g.at(a.x, a.y).deep ? Math.round(Math.sin(t / 10) * 2) : 0));
+        if (a.burn) {
+          for (let i = -2; i <= 2; i++)
+            poly(
+              c,
+              [
+                [x + i * 4 - 3, y - 6],
+                [x + i * 4 + 1, y - 19 + Math.sin(i + t / 5) * 6],
+                [x + i * 4 + 3, y - 6],
+              ],
+              i % 2 ? '#ff6032' : lemon,
+            );
+          shine(c, x, y - 13, 20, '#ff6720', 0.45);
+        }
+      }
       continue;
     }
     const hero = a === p,
@@ -2626,6 +2977,12 @@ function render(c, game, camera, aim, particles, quality) {
       for (let d of [-1, 1]) for (let i = 0; i <= 1; i++) line(c, x - 4 * d, yy - 4 + i, x, yy + i, lemon);
     }
   }
+  if (game.garden)
+    for (let i = 0; i < 42 + quality * 22; i++) {
+      const y = (i * 53 + t * (2 + (i % 2))) % h,
+        x = (i * 157 + w - ((y * 0.35) % w)) % w;
+      line(c, x, y, x - 2, y + 6, '#a4e6ff66');
+    }
   for (let i = 0; i < quality * 24; i++) {
     const x = (i * 107 + t * 0.09) % w,
       y = (i * 61 + h - ((t * 0.16) % h)) % h;
@@ -3146,11 +3503,30 @@ function helpPages(touch) {
       ],
       [
         'Crate & plate',
-        'Crates block shots. Push one onto a gold plate or stand there yourself. The latch stays open. Heat can break crates.',
+        'Crates block shots. Push one onto a gold plate or stand there yourself. In the Gardens, water flows only while the plate is held.',
       ],
       [
         'Fire & vents',
         'Fire spreads until fuel runs out. Ash stays spent. Cool the four Furnace vents with Water or Cold. Stone and shelves block shots.',
+      ],
+    ],
+    Physics: [
+      [
+        'Iron',
+        'Silver crates are heavy and conduct charge. Spark magnetizes them briefly, pulling nearby iron crates and Wardens closer.',
+      ],
+      ['Wood', 'Wooden crates float and burn. Douse them with Water. A burning crate can ignite oil.'],
+      [
+        'Fractures',
+        'Launch a crate at gold cracks with Force. Or Heat a blue pool walled on three sides. Trapped steam breaks weak stone.',
+      ],
+      [
+        'Bridges',
+        'An iron crate or wet creature can fill a gap in a circuit. Standing on wet ground can also put you in the circuit.',
+      ],
+      [
+        'Storm Gardens',
+        'Fill the wire gap or hold the gold plate. Lightning strikes the rod every six seconds. Glass covers the east wire.',
       ],
     ],
     Foes: [
@@ -3262,7 +3638,7 @@ try {
 }
 save();
 function checkpoint() {
-  if (game && !game.sandbox) {
+  if (game && !game.sandbox && !game.garden) {
     saved = { level: game.level, slots: game.slots, won: game.state === 'won' };
     save();
   }
@@ -3329,12 +3705,12 @@ function show(m) {
     `<div class="shade"><section class="panel ${cl}"><h2>${title}</h2>${body}</section></div>`;
   let html = '';
   if (m === 'home') {
-    html = `<section class="home"><img class="logo" alt="The Forbidden Equation" src="${logo().toDataURL()}">${saved ? btn('continue', saved.won ? 'Replay boss' : 'Continue', 16, 'primary') : ''}${btn('new', 'New game', 16, saved ? '' : 'primary')}${btn('sandbox', 'Sandbox', 18)}</section><div class="corner">${btn('help', 'Help', 13)}${settingsButtons}</div>`;
+    html = `<section class="home"><img class="logo" alt="The Forbidden Equation" src="${logo().toDataURL()}">${saved ? btn('continue', saved.won ? 'Replay boss' : 'Continue', 16, 'primary') : ''}${btn('new', 'New game', 16, saved ? '' : 'primary')}${btn('gardens', 'Storm Gardens', 2)}${btn('sandbox', 'Sandbox', 18)}</section><div class="corner">${btn('help', 'Help', 13)}${settingsButtons}</div>`;
   } else if (m === 'play') {
     const s = spell(game.slots[game.slot]);
     html = `<div class="hud"><img class="avatar" alt="" src="${sprite('hero', 0, 0, 'idle').toDataURL()}"><div class="bars"><div class="bar"><i id="life"></i><span id="hp"></span></div><div class="bar"><i id="blue"></i><span id="mp"></span></div></div></div>
  <div class="quest"><b>◆ ${areas[game.level]} ◆</b><div id="objective"></div></div>
- <div class="tools">${game.sandbox ? btn('log', 'Log') : ''}${btn('fullscreen', '', 15)}${btn('pause', '', 14)}</div>
+ <div class="tools">${game.sandbox || game.garden ? btn('log', 'Log') : ''}${btn('fullscreen', '', 15)}${btn('pause', '', 14)}</div>
  <div class="slots">${game.slots.map(([e], i) => `<button aria-label="Slot ${i + 1} ${elements[e]}" data-act="slot${i}" class="${i === game.slot ? 'on' : ''}">${img(e)}<small>${i + 1}</small></button>`).join('')}${btn('builder', '', 13)}</div>
  <div class="spellname">${s.name} · <span>${s.cost} MP</span></div>
  ${touch ? `<div id="move" class="stick"><div></div></div><div id="aim" class="stick"><div>${img(s.e)}</div></div>` : ''}
@@ -3426,6 +3802,12 @@ function show(m) {
         '</p>' +
         row(btn('reset', 'Retry room', null, 'primary'), btn('home', 'Title')),
     );
+  else if (m === 'harvest')
+    html = modal(
+      'The gardens awaken',
+      '<p>Current flows through the roots again. The glasshouse opens to the rain.</p>' +
+        row(btn('gardens', 'Play again', null, 'primary'), btn('home', 'Title')),
+    );
   else if (m === 'won')
     html = modal(
       'Equilibrium restored',
@@ -3451,7 +3833,7 @@ function hud() {
   $('#dash').style.opacity = p.dodge ? 0.45 : 1;
   msg.hidden = performance.now() > until;
   write(msg, notice);
-  if (game.sandbox && log) {
+  if ((game.sandbox || game.garden) && log) {
     journal.hidden = false;
     journal.style.whiteSpace = 'pre';
     write(journal, game.history.join('\n'));
@@ -3482,6 +3864,7 @@ function resetScene() {
     'Runes found  ·  Ward + Sustain',
     'The Regulator awakens',
     'All runes unlocked  ·  Open the book to weave',
+    'Bridge the broken wire · all runes unlocked',
   ][game.level];
   toast(hint, 2800);
 }
@@ -3528,6 +3911,7 @@ function action(id) {
       saved.level,
       saved.slots.map((a) => a.slice()),
     );
+  if (id === 'gardens') return start(6);
   if (id === 'sandbox') return start(5);
   if (id === 'reset') {
     game.load(game.level);
@@ -3761,6 +4145,8 @@ function events() {
     }
     if (b.label === 'Dry') toast('Mana recovering', 700);
     if (b.label === 'Memory') toast(notes[game.level], 4000);
+    if (b.label === 'Breach') toast('Wall breached', 1100);
+    if (b.label === 'Lightning') sound('Powered');
     if (b.label === 'Opened') toast('The eastern arch opens');
     if (b.label === 'Hit' && distance(game.p, b) < 0.02 && !settings.reduce) {
       shake = 3;

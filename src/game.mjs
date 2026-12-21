@@ -22,15 +22,21 @@ export const stats = {
   stalker: [65, 0.85, 0.29, 2.2, 3.6, 30, 56, 13, 0.8],
   regulator: [510, 5, 0.67, 1.12, 8, 58, 76, 15, 0.78],
 };
-export function body(type, x, y) {
+export function body(
+  type,
+  x,
+  y,
+  material = type === 'crate' ? 'wood' : type === 'warden' ? 'iron' : 'flesh',
+) {
   const [max, mass, r, speed, reach, tell, rest, damage, resist = 1] = stats[type];
   return {
     type,
+    material,
     x,
     y,
     max,
     hp: max,
-    mass,
+    mass: type === 'crate' && material === 'iron' ? 2.3 : mass,
     r,
     speed,
     reach,
@@ -56,7 +62,7 @@ export function body(type, x, y) {
 }
 export function available(level, term, id) {
   return (
-    level === 5 ||
+    level >= 5 ||
     id <
       [
         [4, 4, 5, 5, 5],
@@ -75,6 +81,7 @@ export class Game {
   load(level) {
     this.level = level;
     this.sandbox = level === 5;
+    this.garden = level === 6;
     this.time = 0;
     this.state = 'playing';
     this.events = [];
@@ -95,6 +102,9 @@ export class Game {
     this.insight = false;
     for (const s of spawns) (s[0] === 'crate' ? this.crates : this.foes).push(body(...s));
     this.receivers = grid.cells.filter((c) => c.receiver);
+    this.rod = grid.cells.find((c) => c.rod);
+    this.sluice = grid.cells.find((c) => c.sluice);
+    this.contacts = [];
     this.pool = grid.cells.find((c) => c.basin);
     this.plate = grid.cells.find((c) => c.plate);
     this.signal('Checkpoint', this.p, 4);
@@ -114,7 +124,7 @@ export class Game {
       for (let i = Math.floor(x - r); i <= x + r; i++) {
         const c = this.grid.at(i, j);
         if (
-          (c.solid || (blocked(c) && !['wisp', 'regulator'].includes(a.type))) &&
+          (c.solid || (blocked(c) && a.material !== 'wood' && !['wisp', 'regulator'].includes(a.type))) &&
           Math.hypot(clamp(x, i, i + 1) - x, clamp(y, j, j + 1) - y) < r
         )
           return false;
@@ -127,6 +137,45 @@ export class Game {
     const steps = Math.ceil(Math.hypot(dx, dy) / 0.12);
     let hit = false;
     for (let i = 0; i < steps; i++) {
+      // Exchange normal momentum before a crate can enter a body.
+      if (a.type === 'crate') {
+        const next = { x: a.x + dx / steps, y: a.y + dy / steps };
+        for (const b of [this.p, ...this.foes, ...this.crates]) {
+          if (
+            a === b ||
+            b.hp <= 0 ||
+            b.dash ||
+            distance(next, b) >= a.r + b.r ||
+            distance(next, b) >= distance(a, b)
+          )
+            continue;
+          const t = towards(a, b),
+            nx = Math.cos(t),
+            ny = Math.sin(t);
+          const approach = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+          if (approach > 0) {
+            const impulse = (1.15 * approach) / (1 / a.mass + 1 / b.mass);
+            a.vx -= (nx * impulse) / a.mass;
+            a.vy -= (ny * impulse) / a.mass;
+            b.vx += (nx * impulse) / b.mass;
+            b.vy += (ny * impulse) / b.mass;
+            if (approach > 5) {
+              this.signal('Collision', b, 4);
+              if (b.type !== 'crate') this.hurt(b, Math.min(34, impulse * 1.6), t, 0, 4);
+            }
+          }
+          return true;
+        }
+      }
+      // Only actual motion into the face of masonry can fracture it.
+      if (a.type === 'crate' || a.lunge || a.open) {
+        const speed = a.lunge ? 12.9 : Math.hypot(a.vx, a.vy);
+        if (speed > 4) {
+          const dir = Math.atan2(dy, dx),
+            n = point(a, a.r + Math.hypot(dx, dy) / steps, dir);
+          this.grid.strike(this.grid.at(n.x, n.y), speed * a.mass * 1.65);
+        }
+      }
       if (this.free(a, a.x + dx / steps, a.y)) a.x += dx / steps;
       else {
         hit = true;
@@ -174,7 +223,18 @@ export class Game {
     }
   }
   affect(a, e, p, t) {
-    if (a.type === 'crate' && e !== 4 && e !== 3) return;
+    if (a.type === 'crate' && e !== 4) {
+      if (e === 0) {
+        a.damp = 240;
+        a.burn = 0;
+      }
+      if (e === 1) a.burn = 0;
+      if (e === 3 && a.material === 'wood') {
+        if (!a.damp) a.burn = 150;
+        this.hurt(a, (a.damp ? 7 : 23) * p, t, 0, e);
+      }
+      return;
+    }
     if ((a.immune || a.dash) && a === this.p) return;
     if (e === 0) a.damp = 240;
     if (e === 1) {
@@ -384,20 +444,75 @@ export class Game {
     }
     if (a.type === 'crawler' && this.time % 20 === 0) this.grid.add(this.grid.at(a.x, a.y), 0.32);
   }
+  // Rebuild conductive footprints from moving bodies every field tick.
+  physics() {
+    const g = this.grid,
+      bodies = [this.p, ...this.foes, ...this.crates];
+    for (const c of this.contacts) c.contact = null;
+    this.contacts.length = 0;
+    for (const a of bodies) {
+      const c = g.at(a.x, a.y);
+      if (a.material === 'iron' || (a.damp && a.type !== 'crate')) {
+        c.contact = a.material;
+        this.contacts.push(c);
+      }
+      if (a.material === 'wood') {
+        if (wet(c) || a.damp) a.burn = 0;
+        else if (c.fire) a.burn = 150;
+        if (a.burn) {
+          a.burn -= 6;
+          this.hurt(a, 3);
+          if (c.fuel) g.apply(c, 3, 0.8);
+        }
+      }
+    }
+    if (this.sluice) {
+      this.plate.power = bodies.some((a) => distance(a, this.plate) < 0.6);
+      this.sluice.source = this.plate.power;
+    }
+    if (this.rod && this.time % 360 === 0) {
+      g.apply(this.rod, 2, 1.5);
+      this.signal('Lightning', this.rod, 2);
+    }
+    g.step();
+    for (const a of this.crates) {
+      if (a.material !== 'iron') continue;
+      const c = g.at(a.x, a.y);
+      if (c.charge > 1) a.magnet = 90;
+      else if (a.magnet) a.magnet -= 6;
+      if (!a.magnet) continue;
+      for (const b of [...this.crates, ...this.foes]) {
+        if (
+          a === b ||
+          b.material !== 'iron' ||
+          distance(a, b) > 4 ||
+          distance(a, b) < a.r + b.r + 0.1 ||
+          !g.clear(a, b)
+        )
+          continue;
+        const t = towards(b, a),
+          force = 5 / b.mass;
+        b.vx += Math.cos(t) * force;
+        b.vy += Math.sin(t) * force;
+      }
+    }
+  }
   hazard(a) {
     const c = this.grid.at(a.x, a.y);
     if (wet(c)) a.damp = 180;
     if (c.fire || (c.vent && c.temp > 35) || c.steam > 0.56) {
-      if (a.type !== 'wisp') this.hurt(a, 9, 0, 0, 3);
+      if (a.type !== 'wisp' && !(a.type === 'crate' && a.material === 'iron')) this.hurt(a, 9, 0, 0, 3);
     }
     if (c.charge > 1.2 && !a.immune && a.type !== 'crate') this.affect(a, 2, 0.48, 0);
   }
   guidance() {
     const closest = (list) => list.slice().sort((a, b) => distance(this.p, a) - distance(this.p, b))[0];
     if (this.sandbox) return;
+    if (this.garden && !this.receivers[0].power)
+      return wet(this.sluice) || this.sluice.contact ? this.rod : this.plate;
     if (this.pool && !this.pool.filled) return this.pool;
     if (this.level < 2 && !this.receivers[0].power) return this.receivers[0];
-    if (this.plate && !this.plate.power) return this.plate;
+    if (this.plate && !this.plate.hold && !this.plate.power) return this.plate;
     if (this.level === 2) {
       const vent = closest(this.grid.cells.filter((c) => c.vent));
       if (vent) return vent;
@@ -406,13 +521,17 @@ export class Game {
   }
   objectives() {
     if (this.sandbox) return 'Experiment freely';
+    if (this.garden && !this.receivers[0].power)
+      return wet(this.sluice) || this.sluice.contact
+        ? 'Spark the rod or wait for lightning'
+        : 'Flood the gap · stand on the plate';
     if (this.level === 0 && !this.pool.filled) return 'Fill the basin with Water';
     if (this.level === 0 && this.p.x < 12 && !this.receivers[0].power) return 'Freeze the channel with Cold';
     if (this.level < 2 && !this.receivers[0].power)
       return this.level ? 'Spark the canal to power the relay' : 'Cast Spark at the brass relay';
     if (this.level === 2 && this.grid.cells.some((c) => c.vent && !c.cooled))
       return 'Cool all four vents  ·  ' + this.grid.cells.filter((c) => c.cooled).length + '/4';
-    if (this.plate && !this.plate.power) return 'Put weight on the gold plate';
+    if (this.plate && !this.plate.hold && !this.plate.power) return 'Put weight on the gold plate';
     if (this.foes.length)
       return this.level === 4
         ? this.breached
@@ -426,7 +545,7 @@ export class Game {
     this.time++;
     const p = this.p,
       g = this.grid;
-    if (this.time % 6 === 0) g.step();
+    if (this.time % 6 === 0) this.physics();
     if (this.time % 30 === 0 && this.level === 4 && this.phase > 1) {
       const pos = 8 + ((this.time / 30) % 15);
       for (const y of [5, 13]) {
@@ -445,7 +564,7 @@ export class Game {
       if (a.hp <= 0) continue;
       const hit = this.move(a, a.vx / 60, a.vy / 60);
       if (hit && a !== p && a.type !== 'crate' && a.open) this.hurt(a, 10, 0, 0, 4);
-      const drag = c.ice ? 0.96 : 0.88;
+      const drag = c.ice ? 0.96 : c.deep && a.material === 'wood' ? 0.93 : 0.88;
       a.vx *= drag;
       a.vy *= drag;
       if (a !== p && a.type !== 'crate') this.think(a);
@@ -493,7 +612,12 @@ export class Game {
       this.signal('Memory', p);
     }
     if (this.pool && wet(this.pool)) this.pool.filled = true;
-    if (this.plate && !this.plate.power && [p, ...this.crates].some((a) => distance(a, this.plate) < 0.6)) {
+    if (
+      this.plate &&
+      !this.plate.hold &&
+      !this.plate.power &&
+      [p, ...this.crates, ...this.foes].some((a) => distance(a, this.plate) < 0.6)
+    ) {
       this.plate.power = true;
       this.signal('Latched', this.plate);
     }
@@ -524,12 +648,16 @@ export class Game {
       !this.foes.length &&
       (!this.pool || this.pool.filled) &&
       (this.level >= 2 || this.receivers[0].power) &&
-      (!this.plate || this.plate.power) &&
+      (!this.plate || this.plate.hold || this.plate.power) &&
+      (!this.garden || this.receivers[0].power) &&
       !g.cells.some((c) => c.vent && !c.cooled)
     ) {
       if (this.exit.solid) this.signal('Opened', this.exit);
       this.exit.solid = false;
-      if (distance(this.exit, p) < 1) this.load(this.level + 1);
+      if (distance(this.exit, p) < 1) {
+        if (this.garden) this.state = 'harvest';
+        else this.load(this.level + 1);
+      }
     }
   }
 }

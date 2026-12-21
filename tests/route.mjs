@@ -30,18 +30,18 @@ export function route(g) {
     if (vent && grid.clear(p, vent)) shoot(vent.x, vent.y, 0);
     else if (root && root.x - p.x < 6) shoot(root.x, root.y, 3);
   } else if (l === 3) {
-    if (g.crates.some((a) => a.x > p.x && a.x - p.x < 5))
-      shoot(g.crates.find((a) => a.x > p.x && a.x - p.x < 5).x, 9.5, 3);
+    if (g.crates.some((a) => Math.abs(a.y - p.y) < 0.8 && a.x > p.x && a.x - p.x < 5))
+      shoot(g.crates.find((a) => Math.abs(a.y - p.y) < 0.8 && a.x > p.x && a.x - p.x < 5).x, 9.5, 3);
   } else if (l === 4) {
-    goal = { x: 12, y: 9.5 };
+    goal = { x: 13, y: 9.5 };
     const relay = g.receivers[0];
-    if (p.x >= 9.95 && !g.breached) shoot(relay.x, relay.y, 2);
+    if (p.x >= 13 && !g.breached) shoot(relay.x, relay.y, 2);
   }
   let foe = foes.filter((a) => distance(a, p) < 7.9 && grid.clear(p, a)).sort(order)[0];
   if (foe && (!target || l !== 4 || distance(p, foe) < 1.5)) {
     shoot(foe.x, foe.y, foe.type === 'wisp' ? 0 : 3);
     if (foe.type === 'regulator') {
-      if (p.x < 10) hold = false;
+      if (p.x < 13) hold = false;
       else if (foe.wind > 0 && foe.wind < 5 && p.dodge === 0) {
         input.dash = true;
         input.y = p.y >= 9.5 ? -1 : 1;

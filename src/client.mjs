@@ -93,7 +93,7 @@ try {
 }
 save();
 function checkpoint() {
-  if (game && !game.sandbox) {
+  if (game && !game.sandbox && !game.garden) {
     saved = { level: game.level, slots: game.slots, won: game.state === 'won' };
     save();
   }
@@ -160,12 +160,12 @@ function show(m) {
     `<div class="shade"><section class="panel ${cl}"><h2>${title}</h2>${body}</section></div>`;
   let html = '';
   if (m === 'home') {
-    html = `<section class="home"><img class="logo" alt="The Forbidden Equation" src="${logo().toDataURL()}">${saved ? btn('continue', saved.won ? 'Replay boss' : 'Continue', 16, 'primary') : ''}${btn('new', 'New game', 16, saved ? '' : 'primary')}${btn('sandbox', 'Sandbox', 18)}</section><div class="corner">${btn('help', 'Help', 13)}${settingsButtons}</div>`;
+    html = `<section class="home"><img class="logo" alt="The Forbidden Equation" src="${logo().toDataURL()}">${saved ? btn('continue', saved.won ? 'Replay boss' : 'Continue', 16, 'primary') : ''}${btn('new', 'New game', 16, saved ? '' : 'primary')}${btn('gardens', 'Storm Gardens', 2)}${btn('sandbox', 'Sandbox', 18)}</section><div class="corner">${btn('help', 'Help', 13)}${settingsButtons}</div>`;
   } else if (m === 'play') {
     const s = spell(game.slots[game.slot]);
     html = `<div class="hud"><img class="avatar" alt="" src="${sprite('hero', 0, 0, 'idle').toDataURL()}"><div class="bars"><div class="bar"><i id="life"></i><span id="hp"></span></div><div class="bar"><i id="blue"></i><span id="mp"></span></div></div></div>
  <div class="quest"><b>◆ ${areas[game.level]} ◆</b><div id="objective"></div></div>
- <div class="tools">${game.sandbox ? btn('log', 'Log') : ''}${btn('fullscreen', '', 15)}${btn('pause', '', 14)}</div>
+ <div class="tools">${game.sandbox || game.garden ? btn('log', 'Log') : ''}${btn('fullscreen', '', 15)}${btn('pause', '', 14)}</div>
  <div class="slots">${game.slots.map(([e], i) => `<button aria-label="Slot ${i + 1} ${elements[e]}" data-act="slot${i}" class="${i === game.slot ? 'on' : ''}">${img(e)}<small>${i + 1}</small></button>`).join('')}${btn('builder', '', 13)}</div>
  <div class="spellname">${s.name} · <span>${s.cost} MP</span></div>
  ${touch ? `<div id="move" class="stick"><div></div></div><div id="aim" class="stick"><div>${img(s.e)}</div></div>` : ''}
@@ -257,6 +257,12 @@ function show(m) {
         '</p>' +
         row(btn('reset', 'Retry room', null, 'primary'), btn('home', 'Title')),
     );
+  else if (m === 'harvest')
+    html = modal(
+      'The gardens awaken',
+      '<p>Current flows through the roots again. The glasshouse opens to the rain.</p>' +
+        row(btn('gardens', 'Play again', null, 'primary'), btn('home', 'Title')),
+    );
   else if (m === 'won')
     html = modal(
       'Equilibrium restored',
@@ -282,7 +288,7 @@ function hud() {
   $('#dash').style.opacity = p.dodge ? 0.45 : 1;
   msg.hidden = performance.now() > until;
   write(msg, notice);
-  if (game.sandbox && log) {
+  if ((game.sandbox || game.garden) && log) {
     journal.hidden = false;
     journal.style.whiteSpace = 'pre';
     write(journal, game.history.join('\n'));
@@ -313,6 +319,7 @@ function resetScene() {
     'Runes found  ·  Ward + Sustain',
     'The Regulator awakens',
     'All runes unlocked  ·  Open the book to weave',
+    'Bridge the broken wire · all runes unlocked',
   ][game.level];
   toast(hint, 2800);
 }
@@ -359,6 +366,7 @@ function action(id) {
       saved.level,
       saved.slots.map((a) => a.slice()),
     );
+  if (id === 'gardens') return start(6);
   if (id === 'sandbox') return start(5);
   if (id === 'reset') {
     game.load(game.level);
@@ -592,6 +600,8 @@ function events() {
     }
     if (b.label === 'Dry') toast('Mana recovering', 700);
     if (b.label === 'Memory') toast(notes[game.level], 4000);
+    if (b.label === 'Breach') toast('Wall breached', 1100);
+    if (b.label === 'Lightning') sound('Powered');
     if (b.label === 'Opened') toast('The eastern arch opens');
     if (b.label === 'Hit' && distance(game.p, b) < 0.02 && !settings.reduce) {
       shake = 3;

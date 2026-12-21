@@ -88,11 +88,30 @@ export function helpPages(touch) {
       ],
       [
         'Crate & plate',
-        'Crates block shots. Push one onto a gold plate or stand there yourself. The latch stays open. Heat can break crates.',
+        'Crates block shots. Push one onto a gold plate or stand there yourself. In the Gardens, water flows only while the plate is held.',
       ],
       [
         'Fire & vents',
         'Fire spreads until fuel runs out. Ash stays spent. Cool the four Furnace vents with Water or Cold. Stone and shelves block shots.',
+      ],
+    ],
+    Physics: [
+      [
+        'Iron',
+        'Silver crates are heavy and conduct charge. Spark magnetizes them briefly, pulling nearby iron crates and Wardens closer.',
+      ],
+      ['Wood', 'Wooden crates float and burn. Douse them with Water. A burning crate can ignite oil.'],
+      [
+        'Fractures',
+        'Launch a crate at gold cracks with Force. Or Heat a blue pool walled on three sides. Trapped steam breaks weak stone.',
+      ],
+      [
+        'Bridges',
+        'An iron crate or wet creature can fill a gap in a circuit. Standing on wet ground can also put you in the circuit.',
+      ],
+      [
+        'Storm Gardens',
+        'Fill the wire gap or hold the gold plate. Lightning strikes the rod every six seconds. Glass covers the east wire.',
       ],
     ],
     Foes: [
