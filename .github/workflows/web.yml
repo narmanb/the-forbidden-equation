@@ -1,0 +1,20 @@
+name: Offline web release
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node build.mjs
+      - run: git diff --exit-code -- dist
+      - run: node --test tests/*.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: the-forbidden-equation
+          path: dist/the-forbidden-equation.html
+          if-no-files-found: error
