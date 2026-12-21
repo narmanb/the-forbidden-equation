@@ -1,8 +1,10 @@
 # Release checks
 
-The release was built with Node 24.22.3 on Linux. The standalone file is 107,098 bytes. The test programs are in [tests](tests). The [README](README.md) gives setup and commands.
+The release was built with Node 24.22.3 on Linux. The standalone file is 113,656 bytes. The test programs are in [tests](tests). The [README](README.md) gives setup and commands.
 
 ## Automated results
+
+The Field Guide checks cover both menu entry points, keyboard navigation, returning to pause without advancing a tick, and all five pages fitting at 800×360 with touch controls. See the [desktop](evidence/guide.png) and [phone](evidence/guide-touch.png) captures.
 
 | Check | Reproduction and observed outcome |
 |---|---|

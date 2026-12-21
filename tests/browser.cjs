@@ -32,6 +32,11 @@ async function desktop() {
     await page.goto(url);
     await page.waitForTimeout(300);
     await snap(page, 'title');
+    await press(page, 'help');
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.locator('.entry').count(), 5);
+    await snap(page, 'guide');
+    await page.keyboard.press('Escape');
     await press(page, 'new');
     await page.waitForTimeout(350);
     await page.mouse.click(527, 360);
@@ -50,6 +55,11 @@ async function desktop() {
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(() => game.slots[1][1]), 1);
     await page.keyboard.press('Escape');
+    const paused = await page.evaluate(() => game.time);
+    await press(page, 'help');
+    await press(page, 'page3');
+    await press(page, 'back');
+    assert(await page.evaluate((t) => mode === 'pause' && game.time === t, paused));
     await press(page, 'settings');
     await press(page, 'quality');
     await press(page, 'back');
@@ -223,6 +233,15 @@ async function mobile() {
     watch(p);
     await p.setContent(fs.readFileSync(file, 'utf8'));
     assert.match(await p.innerText('#warning'), /session only/);
+    await p.tap('[data-act=help]');
+    for (let i = 0; i < 5; i++) {
+      await p.tap('[data-act=page' + i + ']');
+      const overflow = await p.evaluate(() => $('.entries').scrollHeight - $('.entries').clientHeight);
+      console.log('page', i, 'overflow', overflow);
+      assert.equal(overflow, 0);
+      if (i === 2) await snap(p, 'guide-touch');
+    }
+    await p.tap('[data-act=back]');
     await p.tap('[data-act=sandbox]');
     await p.waitForTimeout(350);
     await p.tap('[data-act=builder]');

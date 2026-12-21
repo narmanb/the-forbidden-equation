@@ -1,6 +1,6 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 const read = (file) => readFileSync('src/' + file, 'utf8');
-const code = ['fields', 'rooms', 'game', 'pixels', 'art', 'scene', 'vista', 'client']
+const code = ['fields', 'rooms', 'game', 'pixels', 'art', 'scene', 'vista', 'help', 'client']
   .map((name) =>
     read(name + '.mjs')
       .replace(/^import [^;]*;/gm, '')

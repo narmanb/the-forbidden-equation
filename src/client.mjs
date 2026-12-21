@@ -1,3 +1,4 @@
+import { helpPages } from './help.mjs';
 import { Game, available, body } from './game.mjs';
 import { areas, tips, notes } from './rooms.mjs';
 import {
@@ -148,6 +149,8 @@ function clearInput() {
   aim = null;
   document.querySelectorAll('.stick div').forEach((a) => (a.style.transform = ''));
 }
+const guide = Object.entries(helpPages(touch));
+let chapter = 0;
 function show(m) {
   clearInput();
   mode = m;
@@ -157,7 +160,7 @@ function show(m) {
     `<div class="shade"><section class="panel ${cl}"><h2>${title}</h2>${body}</section></div>`;
   let html = '';
   if (m === 'home') {
-    html = `<section class="home"><img class="logo" alt="The Forbidden Equation" src="${logo().toDataURL()}">${saved ? btn('continue', saved.won ? 'Replay boss' : 'Continue', 16, 'primary') : ''}${btn('new', 'New game', 16, saved ? '' : 'primary')}${btn('sandbox', 'Sandbox', 18)}</section><div class="corner">${settingsButtons}</div>`;
+    html = `<section class="home"><img class="logo" alt="The Forbidden Equation" src="${logo().toDataURL()}">${saved ? btn('continue', saved.won ? 'Replay boss' : 'Continue', 16, 'primary') : ''}${btn('new', 'New game', 16, saved ? '' : 'primary')}${btn('sandbox', 'Sandbox', 18)}</section><div class="corner">${btn('help', 'Help', 13)}${settingsButtons}</div>`;
   } else if (m === 'play') {
     const s = spell(game.slots[game.slot]);
     html = `<div class="hud"><img class="avatar" alt="" src="${sprite('hero', 0, 0, 'idle').toDataURL()}"><div class="bars"><div class="bar"><i id="life"></i><span id="hp"></span></div><div class="bar"><i id="blue"></i><span id="mp"></span></div></div></div>
@@ -177,7 +180,27 @@ function show(m) {
           btn('reset', game.sandbox ? 'Reset lab' : 'Retry room'),
           game.sandbox ? btn('spawn', 'Summon') : btn('sandbox', 'Sandbox', 18),
         ) +
-        row(btn('settings', 'Settings', 17), btn('home', 'Title')),
+        row(btn('help', 'Help', 13), btn('settings', 'Settings', 17), btn('home', 'Title')),
+    );
+  } else if (m === 'help') {
+    const tabs = guide.map(([name], i) => btn('page' + i, name, null, i === chapter ? 'primary' : ''));
+    const entries = guide[chapter][1].map(([label, text, art]) => {
+      const picture =
+        typeof art === 'string'
+          ? `<img alt="" src="${sprite(art, 0, 0, 'idle').toDataURL()}">`
+          : art == null
+            ? ''
+            : img(art);
+      return `<div class="entry">${picture}<b>${label}</b><p>${text}</p></div>`;
+    });
+    html = modal(
+      'Field Guide',
+      row(...tabs) +
+        '<div class="entries">' +
+        entries.join('') +
+        '</div>' +
+        btn('back', lastMenu === 'pause' ? 'Back to pause' : 'Back to title'),
+      'guide',
     );
   } else if (m === 'settings') {
     html = modal(
@@ -376,7 +399,13 @@ function action(id) {
     checkpoint();
     return show('play');
   }
-  if (id === 'settings') lastMenu = mode;
+  if (id === 'settings' || id === 'help') lastMenu = mode;
+  if (id === 'help') chapter = 0;
+  if (id.startsWith('page')) {
+    chapter = Number(id.slice(4));
+    show('help');
+    return $('[data-act="' + id + '"]').focus();
+  }
   if (id === 'back') return show(lastMenu);
   if (['mute', 'quality', 'assist', 'debug', 'reduce'].includes(id)) {
     if (id === 'mute') settings.volume = settings.volume ? 0 : 45;
@@ -476,10 +505,14 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   const k = e.code;
   if (k === 'Escape') {
-    if (mode === 'settings') show(lastMenu);
+    if (mode === 'settings' || mode === 'help') show(lastMenu);
     else if (mode === 'play') show('pause');
     else if (['builder', 'pause'].includes(mode)) show('play');
     return;
+  }
+  if (mode === 'help' && ['ArrowLeft', 'ArrowRight'].includes(k)) {
+    e.preventDefault();
+    return action('page' + ((chapter + (k === 'ArrowLeft' ? -1 : 1) + guide.length) % guide.length));
   }
   if (mode === 'builder') {
     if (k === 'Enter' || k === 'KeyE') {
@@ -522,7 +555,9 @@ addEventListener('resize', () => {
 });
 function resize() {
   screenCanvas.height =
-    mode === 'home' || mode === 'confirm' || (mode === 'settings' && lastMenu === 'home') ? 288 : 246;
+    mode === 'home' || mode === 'confirm' || (['settings', 'help'].includes(mode) && lastMenu === 'home')
+      ? 288
+      : 246;
   screenCanvas.width = Math.round((screenCanvas.height * innerWidth) / innerHeight);
   view.imageSmoothingEnabled = false;
 }
@@ -595,7 +630,8 @@ function frame(now) {
   const dt = now - before;
   before = now;
   frameTime = 0.94 * frameTime + 0.06 * dt;
-  const home = ['home', 'confirm'].includes(mode) || (mode === 'settings' && lastMenu === 'home');
+  const home =
+    ['home', 'confirm'].includes(mode) || (['settings', 'help'].includes(mode) && lastMenu === 'home');
   if (screenCanvas.height !== (home ? 288 : 246)) resize();
   if (home) title(now);
   else if (mode === 'play') {

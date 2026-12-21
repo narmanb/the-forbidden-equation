@@ -523,3 +523,59 @@ b {
     font-size: 18px;
   }
 }
+.corner button[data-act='help'] {
+  width: auto;
+  padding-inline: 0.8em;
+}
+.corner button[data-act='help'] img {
+  width: 1.6em;
+  height: 1.6em;
+}
+.panel.guide {
+  width: min(920px, 95vw);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  max-height: 94dvh;
+}
+.entries {
+  overflow: auto;
+  text-align: left;
+}
+.entries,
+.entries * {
+  touch-action: pan-y;
+}
+.entry {
+  display: flex;
+  align-items: center;
+  padding: 0.6em 0.2em;
+  gap: 0.6em;
+  border-bottom: 1px solid #223c50;
+}
+.entry b {
+  flex: 0 0 9em;
+  color: var(--teal);
+}
+.entry img {
+  width: 2.7em;
+  height: 2.7em;
+}
+.guide > button {
+  justify-self: center;
+  min-width: 12em;
+}
+@media (max-height: 480px) {
+  .guide .entry {
+    padding: 0.22em 0;
+    min-height: 35px;
+  }
+  .guide .entry img {
+    width: 2.35em;
+    height: 2.35em;
+  }
+  .guide .entry p {
+    line-height: 1.18;
+  }
+  .guide .entry b {
+    flex-basis: 8em;
+  }
+}

@@ -8,6 +8,8 @@ An apprentice descends into a fractured observatory with a gauntlet that can alt
 
 ## Start playing
 
+Open **Help** from the title or pause menu for the illustrated Field Guide. Tap a topic or use Left and Right. Back or Esc returns to the same menu. The game stays paused while you read.
+
 Click or tap the blue basin with Water selected. Switch to Cold and aim between the two columns of dark water. Walk over the ice. Use Spark on the brass relay across the channel. Clear the guardians and head east. Pause gives a hint for the current room. Follow the gold arrow to find a distant objective. Green crosses restore health and mana. Gold shards restore health once per visit and reveal a fragment of the order's story.
 
 | Action | Desktop | Touch |

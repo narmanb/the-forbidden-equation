@@ -523,6 +523,62 @@ b {
     font-size: 18px;
   }
 }
+.corner button[data-act='help'] {
+  width: auto;
+  padding-inline: 0.8em;
+}
+.corner button[data-act='help'] img {
+  width: 1.6em;
+  height: 1.6em;
+}
+.panel.guide {
+  width: min(920px, 95vw);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  max-height: 94dvh;
+}
+.entries {
+  overflow: auto;
+  text-align: left;
+}
+.entries,
+.entries * {
+  touch-action: pan-y;
+}
+.entry {
+  display: flex;
+  align-items: center;
+  padding: 0.6em 0.2em;
+  gap: 0.6em;
+  border-bottom: 1px solid #223c50;
+}
+.entry b {
+  flex: 0 0 9em;
+  color: var(--teal);
+}
+.entry img {
+  width: 2.7em;
+  height: 2.7em;
+}
+.guide > button {
+  justify-self: center;
+  min-width: 12em;
+}
+@media (max-height: 480px) {
+  .guide .entry {
+    padding: 0.22em 0;
+    min-height: 35px;
+  }
+  .guide .entry img {
+    width: 2.35em;
+    height: 2.35em;
+  }
+  .guide .entry p {
+    line-height: 1.18;
+  }
+  .guide .entry b {
+    flex-basis: 8em;
+  }
+}
 </style></head>
 <body><canvas id="screen"></canvas><main id="ui"></main><aside id="rotate">Rotate your device to landscape</aside><script>'use strict';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -3000,6 +3056,130 @@ function landscape() {
   return a;
 }
 
+// Short entries keep each reference page readable on a landscape phone.
+function helpPages(touch) {
+  return {
+    Play: [
+      ['Start', 'Fill the blue basin with Water. Freeze the channel, cross it and Spark the brass relay.'],
+      [
+        'Move & cast',
+        touch
+          ? 'Move with the left stick. Tap a tile or drag the right stick and release. Tap that stick to auto-aim.'
+          : 'Move with WASD or arrows. Click a point to cast. Hold to repeat. Esc pauses.',
+      ],
+      [
+        'Dodge',
+        (touch ? 'Tap the double arrows' : 'Press Space') +
+          ' to dash through danger. Wait for the button to brighten before dashing again.',
+      ],
+      [
+        'HP & MP',
+        'Red is health. Blue mana refills after each cast cools down. Retry restarts the room. Continue loads its entrance.',
+      ],
+      [
+        'Sandbox',
+        'All terms are open. Log shows reactions. Pause to summon foes or reset the lab. Campaign saves stay separate.',
+      ],
+    ],
+    Spells: [
+      [
+        'Equip',
+        (touch ? 'Tap a slot, then the book.' : 'Pick 1–4, press E and use arrows.') +
+          ' Choose essence, form and modifier. Equip saves to that slot. Time stops while editing.',
+      ],
+      [
+        'Forms',
+        'Bolt hits the first obstacle or target point. Fan sweeps a cone. Orb bursts after a delay. Ward stays where you cast.',
+      ],
+      [
+        'Modifiers',
+        'Standard gives a normal dose. Focus hits harder in a narrower area. Spread covers more ground with a weaker dose.',
+      ],
+      [
+        'Sustain',
+        'Pay for three pulses up front. Lure enemies into the same spot. The preview shows mana cost, size and strength.',
+      ],
+      [
+        'Unlocks',
+        'Archive adds Orb and Focus. Furnace adds Force and Spread. Inversion adds Ward and Sustain.',
+      ],
+    ],
+    Elements: [
+      [
+        'Water',
+        'Fill basins, put out fires and soak foes. Shallow water slows you. Deep channels need an ice bridge.',
+        0,
+      ],
+      [
+        'Cold',
+        'Freeze water to cross it or cut a circuit. Ice slides. Repeated Cold can freeze a wet enemy.',
+        1,
+      ],
+      [
+        'Spark',
+        'Charge travels through connected water and metal. Wet foes take extra damage and can be stunned. Step clear first.',
+        2,
+      ],
+      [
+        'Heat',
+        'Burn roots and oil, melt ice or boil water into scalding steam. If deep ice thaws under you, you return to safe ground.',
+        3,
+      ],
+      [
+        'Force',
+        'Push crates, foes and water. Light targets fly farther. Try slamming an enemy into a wall or sliding a crate on ice.',
+        4,
+      ],
+    ],
+    Objects: [
+      [
+        'Gold arrow',
+        'Follow it to the next objective. Solve the room and defeat its guardians to open the eastern arch.',
+      ],
+      [
+        'Cross & shard',
+        'Stand on a green cross to refill health and mana. A gold shard heals you once and reveals a memory.',
+      ],
+      [
+        'Water & wires',
+        'Springs refill pools. Charge a brass relay directly or Spark a connected canal or copper track. Metal conducts even under ice.',
+      ],
+      [
+        'Crate & plate',
+        'Crates block shots. Push one onto a gold plate or stand there yourself. The latch stays open. Heat can break crates.',
+      ],
+      [
+        'Fire & vents',
+        'Fire spreads until fuel runs out. Ash stays spent. Cool the four Furnace vents with Water or Cold. Stone and shelves block shots.',
+      ],
+    ],
+    Foes: [
+      ['Sluice Crawler', 'Sidestep its dotted pounce line. Spark the wet trail it leaves behind.', 'crawler'],
+      [
+        'Furnace Wisp',
+        'Dodge slow embers before they ignite oil. Water hits hard. Heat barely hurts it.',
+        'wisp',
+      ],
+      [
+        'Copper Warden',
+        'Force interrupts its rush and briefly opens its armor. Follow with a strong hit.',
+        'warden',
+      ],
+      [
+        'Glass Stalker',
+        'Watch the flanks. Slow it with Cold or soak it, then Spark to interrupt the leap.',
+        'stalker',
+      ],
+      [
+        'Regulator',
+        'Spark a relay for six seconds of exposed core. Dodge between the warning lines. Later volleys mix Heat and Spark.',
+        'regulator',
+      ],
+    ],
+  };
+}
+
+
 
 
 
@@ -3138,6 +3318,8 @@ function clearInput() {
   aim = null;
   document.querySelectorAll('.stick div').forEach((a) => (a.style.transform = ''));
 }
+const guide = Object.entries(helpPages(touch));
+let chapter = 0;
 function show(m) {
   clearInput();
   mode = m;
@@ -3147,7 +3329,7 @@ function show(m) {
     `<div class="shade"><section class="panel ${cl}"><h2>${title}</h2>${body}</section></div>`;
   let html = '';
   if (m === 'home') {
-    html = `<section class="home"><img class="logo" alt="The Forbidden Equation" src="${logo().toDataURL()}">${saved ? btn('continue', saved.won ? 'Replay boss' : 'Continue', 16, 'primary') : ''}${btn('new', 'New game', 16, saved ? '' : 'primary')}${btn('sandbox', 'Sandbox', 18)}</section><div class="corner">${settingsButtons}</div>`;
+    html = `<section class="home"><img class="logo" alt="The Forbidden Equation" src="${logo().toDataURL()}">${saved ? btn('continue', saved.won ? 'Replay boss' : 'Continue', 16, 'primary') : ''}${btn('new', 'New game', 16, saved ? '' : 'primary')}${btn('sandbox', 'Sandbox', 18)}</section><div class="corner">${btn('help', 'Help', 13)}${settingsButtons}</div>`;
   } else if (m === 'play') {
     const s = spell(game.slots[game.slot]);
     html = `<div class="hud"><img class="avatar" alt="" src="${sprite('hero', 0, 0, 'idle').toDataURL()}"><div class="bars"><div class="bar"><i id="life"></i><span id="hp"></span></div><div class="bar"><i id="blue"></i><span id="mp"></span></div></div></div>
@@ -3167,7 +3349,27 @@ function show(m) {
           btn('reset', game.sandbox ? 'Reset lab' : 'Retry room'),
           game.sandbox ? btn('spawn', 'Summon') : btn('sandbox', 'Sandbox', 18),
         ) +
-        row(btn('settings', 'Settings', 17), btn('home', 'Title')),
+        row(btn('help', 'Help', 13), btn('settings', 'Settings', 17), btn('home', 'Title')),
+    );
+  } else if (m === 'help') {
+    const tabs = guide.map(([name], i) => btn('page' + i, name, null, i === chapter ? 'primary' : ''));
+    const entries = guide[chapter][1].map(([label, text, art]) => {
+      const picture =
+        typeof art === 'string'
+          ? `<img alt="" src="${sprite(art, 0, 0, 'idle').toDataURL()}">`
+          : art == null
+            ? ''
+            : img(art);
+      return `<div class="entry">${picture}<b>${label}</b><p>${text}</p></div>`;
+    });
+    html = modal(
+      'Field Guide',
+      row(...tabs) +
+        '<div class="entries">' +
+        entries.join('') +
+        '</div>' +
+        btn('back', lastMenu === 'pause' ? 'Back to pause' : 'Back to title'),
+      'guide',
     );
   } else if (m === 'settings') {
     html = modal(
@@ -3366,7 +3568,13 @@ function action(id) {
     checkpoint();
     return show('play');
   }
-  if (id === 'settings') lastMenu = mode;
+  if (id === 'settings' || id === 'help') lastMenu = mode;
+  if (id === 'help') chapter = 0;
+  if (id.startsWith('page')) {
+    chapter = Number(id.slice(4));
+    show('help');
+    return $('[data-act="' + id + '"]').focus();
+  }
   if (id === 'back') return show(lastMenu);
   if (['mute', 'quality', 'assist', 'debug', 'reduce'].includes(id)) {
     if (id === 'mute') settings.volume = settings.volume ? 0 : 45;
@@ -3466,10 +3674,14 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   const k = e.code;
   if (k === 'Escape') {
-    if (mode === 'settings') show(lastMenu);
+    if (mode === 'settings' || mode === 'help') show(lastMenu);
     else if (mode === 'play') show('pause');
     else if (['builder', 'pause'].includes(mode)) show('play');
     return;
+  }
+  if (mode === 'help' && ['ArrowLeft', 'ArrowRight'].includes(k)) {
+    e.preventDefault();
+    return action('page' + ((chapter + (k === 'ArrowLeft' ? -1 : 1) + guide.length) % guide.length));
   }
   if (mode === 'builder') {
     if (k === 'Enter' || k === 'KeyE') {
@@ -3512,7 +3724,9 @@ addEventListener('resize', () => {
 });
 function resize() {
   screenCanvas.height =
-    mode === 'home' || mode === 'confirm' || (mode === 'settings' && lastMenu === 'home') ? 288 : 246;
+    mode === 'home' || mode === 'confirm' || (['settings', 'help'].includes(mode) && lastMenu === 'home')
+      ? 288
+      : 246;
   screenCanvas.width = Math.round((screenCanvas.height * innerWidth) / innerHeight);
   view.imageSmoothingEnabled = false;
 }
@@ -3585,7 +3799,8 @@ function frame(now) {
   const dt = now - before;
   before = now;
   frameTime = 0.94 * frameTime + 0.06 * dt;
-  const home = ['home', 'confirm'].includes(mode) || (mode === 'settings' && lastMenu === 'home');
+  const home =
+    ['home', 'confirm'].includes(mode) || (['settings', 'help'].includes(mode) && lastMenu === 'home');
   if (screenCanvas.height !== (home ? 288 : 246)) resize();
   if (home) title(now);
   else if (mode === 'play') {
